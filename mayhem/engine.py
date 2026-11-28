@@ -67,6 +67,8 @@ CHROMA_MERGE = 15 * 60.0    # the chromatic log line only comes minutes after th
 LOG_HOLD = 3.0              # with the screen readable, give the banner this long to beat the log line
 BANNER_PATIENCE = 3.0       # wait this long for a read of a banner that shows its rarity
 SETUP_IDLE = 1.5            # start-of-run setup waits this long after your last input (the F1 press)
+SETUP_AFTER_PLAY = 3.0      # ...and this long after a PLAY press (the title screen fades into the game)
+SETUP_PLAY_WAIT = 15.0      # ...or until the round timer shows again, but never longer than this
 PLAY_HUD_GONE = 20.0        # round timer gone this long: maybe the title screen - look for PLAY
 PLAY_EVERY = 1.5            # look for the title screen's PLAY button this often while loading
 PLAY_FAST = 4               # this many quick presses, then slower: the game may still be loading
@@ -529,6 +531,7 @@ class Engine:
         self._clip_at: float | None = None      # when to press the Medal clip key
         self._clip_last = _NEVER
         self._play_at = _NEVER
+        self._play_clicked_at = _NEVER          # when PLAY was last really clicked
         self._play_presses = 0                  # PLAY presses since the game was last seen
         self._start_elsewhere = False           # Roblox was in another game at Start
         self._setup_done = False                # start-of-run setup (pinned recipe, cursor)
@@ -1598,6 +1601,8 @@ class Engine:
             return
         if self._fs_waiting(now, st, look):
             return                              # fullscreen first, then aim the clicks
+        if self._play_settling(now):
+            return                              # PLAY was just pressed: the game isn't showing yet
         self._setup_done = True
         self._setups += 1
         self._busy = "setup"
@@ -1621,6 +1626,15 @@ class Engine:
                     self._log("info", "Jumped to start.")
         finally:
             self._busy = None
+
+    def _play_settling(self, now: float) -> bool:
+        """PLAY was pressed a moment ago and the game's HUD isn't back yet. After
+        a rejoin the setup used to look for the pinned arrow a second after
+        PLAY, while the title screen was still fading out, and never found it."""
+        since = now - self._play_clicked_at
+        if since < SETUP_AFTER_PLAY:
+            return True
+        return self._timer_at < self._play_clicked_at and since < SETUP_PLAY_WAIT
 
     def _open_pinned(self, look: _Look) -> None:
         w = self.deps.window
@@ -1961,6 +1975,7 @@ class Engine:
             return
         pt = hud.find_play(self.deps.ocr, img)
         if pt and self.deps.inputs.click_at(*self._real(rect, pt[0], pt[1])):
+            self._play_clicked_at = now
             self._play_presses += 1
             n = self._play_presses
             if n == 1:

@@ -191,3 +191,34 @@ def test_finds_the_closed_arrow_in_arctic_snow():
     _need(path)
     x, y = hud.find_pinned_arrow(Image.open(path).convert("RGB"))
     assert abs(x - 1887) <= 3 and abs(y - 385) <= 3
+
+
+def test_setup_waits_for_the_game_after_play_is_pressed():
+    """After a rejoin PLAY got pressed a second before the setup looked for the
+    pinned arrow: the title screen was still fading out, so the arrow was
+    never found ('Couldn't find the pinned recipe arrow' after most rejoins)."""
+    from mayhem import engine as engine_mod
+    r = _rig()
+    r.ocr.script["pinned"] = ["Pinned Recipe"]
+    r.start()
+    r.engine._play_clicked_at = r.clock.t          # PLAY pressed just now
+    r.tick()
+    assert not any(c[0] == "move" for c in r.inputs.calls)
+    r.run(engine_mod.SETUP_AFTER_PLAY + 1)         # no round timer yet: still fading in
+    assert not any(c[0] == "move" for c in r.inputs.calls)
+    r.ocr.script["timer"] = ["09:50"]              # the game's HUD is back
+    r.run(3)
+    assert ("move", 960, 540) in r.inputs.calls
+    assert "The pinned recipe is already open." in r.logs("info")
+
+
+def test_setup_after_play_never_waits_forever():
+    from mayhem import engine as engine_mod
+    r = _rig()
+    r.ocr.script["pinned"] = ["Pinned Recipe"]
+    r.start()
+    r.engine._play_clicked_at = r.clock.t          # PLAY pressed, but no timer ever shows
+    r.run(engine_mod.SETUP_PLAY_WAIT - 2)
+    assert not any(c[0] == "move" for c in r.inputs.calls)
+    r.run(4)
+    assert ("move", 960, 540) in r.inputs.calls
