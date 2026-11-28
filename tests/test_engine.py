@@ -952,6 +952,20 @@ def test_storage_full_for_60_s_alerts_once_until_it_drops():
     assert any("Storage is full (351/350)" in t for t in r.logs("warn"))
 
 
+def test_storage_full_uses_the_cap_on_screen_250_or_350():
+    """Some players have 250 storage, some 350: 'full' is the number after the
+    slash, never a fixed 350."""
+    r = Rig().start()
+    r.ocr.script["storage"] = ["250/250"]
+    r.run(61)
+    assert r.of("storage_full") == [{"type": "storage_full", "n": 250, "m": 250}]
+    assert r.of("hud")[-1]["storage"] == [250, 250]
+    r2 = Rig().start()
+    r2.ocr.script["storage"] = ["250/350"]               # 250 of 350 is not full
+    r2.run(120)
+    assert r2.of("storage_full") == []
+
+
 def test_storage_full_is_not_alerted_again_after_a_rejoin():
     r = Rig().start()
     r.ocr.script["storage"] = ["350/350"]

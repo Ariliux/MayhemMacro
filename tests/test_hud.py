@@ -112,6 +112,9 @@ def test_parse_timer_rejects(lines):
     (["350/350"], (350, 350)),
     (["0/350"], (0, 350)),
     (["1,200/2,000"], (1200, 2000)),
+    (["120/250"], (120, 250)),             # a 250 cap is read as 250, never assumed 350
+    (["250/250"], (250, 250)),
+    (["216 / 250"], (216, 250)),
 ])
 def test_parse_storage(lines, want):
     assert parse_storage(lines) == want
